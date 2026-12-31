@@ -1,0 +1,43 @@
+name: Buat APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # folder proyek boleh di akar repo, di dalam subfolder, atau masih berupa ZIP
+      - name: Cari folder proyek
+        run: |
+          cari() { find . -type f -path '*/android/settings.gradle' | head -n 1; }
+          if [ -z "$(cari)" ]; then
+            zip=$(find . -maxdepth 2 -type f -iname 'ManChat*.zip' | sort -V | tail -n 1)
+            if [ -n "$zip" ]; then unzip -q -o "$zip" -d _zip; fi
+          fi
+          file=$(cari)
+          if [ -z "$file" ]; then echo "::error::Folder android/ tidak ditemukan. Unggah isi ZIP proyek atau file ZIP-nya ke repo."; exit 1; fi
+          dir=$(dirname "$(dirname "$file")")
+          for f in web/index.html web/app.js android/app/manchat.keystore; do
+            if [ ! -f "$dir/$f" ]; then echo "::error::File $f belum terunggah."; exit 1; fi
+          done
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Uji server
+        run: cd "$DIR" && node --test server/test.js
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.10.2"}
+      - name: Buat APK
+        run: gradle -p "$DIR/android" assembleDebug --no-daemon --stacktrace
+      - name: Beri nama APK
+        run: |
+          ver=$(sed -n 's/.*versionName "\(.*\)".*/\1/p' "$DIR/android/app/build.gradle")
+          mkdir -p hasil && cp "$DIR/android/app/build/outputs/apk/debug/app-debug.apk" "hasil/ManChat-$ver.apk"
+      - uses: actions/upload-artifact@v4
+        with: {name: ManChat-apk, path: hasil/*.apk, if-no-files-found: error}
