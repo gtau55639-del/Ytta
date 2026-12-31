@@ -8,6 +8,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        # ambil isi branch yang terbaru, bukan nomor commit yang bisa sudah hilang
+        with: {ref: "${{ github.ref_name }}"}
 
       # folder proyek boleh di akar repo, di dalam subfolder, atau masih berupa ZIP
       - name: Cari folder proyek
